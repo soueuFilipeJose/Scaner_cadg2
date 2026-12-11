@@ -1,0 +1,20 @@
+{
+  "name": "gabarito-scanner",
+  "version": "0.1.0",
+  "description": "Scanner de gabaritos para correção instantânea de provas (protótipo para o Colégio Anjo da Guarda).",
+  "private": true,
+  "type": "module",
+  "main": "server/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test \"test/**/*.test.js\""
+  },
+  "dependencies": {
+    "express": "^4.22.3"
+  },
+  "license": "UNLICENSED"
+}
