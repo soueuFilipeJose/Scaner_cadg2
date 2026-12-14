@@ -32,7 +32,7 @@ function shell(content, active) {
       h(
         'div',
         { class: 'topbar-in' },
-        h('a', { class: 'brand', href: '#/provas' }, h('img', { src: '/img/brasao.png', alt: '' }), h('div', {}, h('b', {}, 'Gabarito Scanner'), h('span', {}, 'Colégio Anjo da Guarda'))),
+        h('a', { class: 'brand', href: '#/provas' }, h('img', { src: './public/img/brasao.png', alt: '' }), h('div', {}, h('b', {}, 'Gabarito Scanner'), h('span', {}, 'Colégio Anjo da Guarda'))),
         h('div', { class: 'spacer' }),
         h(
           'div',
@@ -57,11 +57,11 @@ async function logout() {
 }
 
 // ---------------------------------------------------------------- login
-function loginView() {
+function loginView(online = true) {
   const err = h('div', { class: 'notice bad', hidden: true });
-  const user = h('input', { type: 'text', id: 'u', autocomplete: 'username', autocapitalize: 'none', required: true });
-  const pass = h('input', { type: 'password', id: 'p', autocomplete: 'current-password', required: true });
-  const btn = h('button', { class: 'btn', type: 'submit', style: 'width:100%' }, 'Entrar');
+  const user = h('input', { type: 'text', id: 'u', placeholder: 'Seu usuário', autocomplete: 'username', autocapitalize: 'none', required: true });
+  const pass = h('input', { type: 'password', id: 'p', placeholder: 'Sua senha', autocomplete: 'current-password', required: true });
+  const btn = h('button', { class: 'btn', type: 'submit', style: 'width:100%' }, 'Entrar no painel');
   const form = h(
     'form',
     {
@@ -86,22 +86,34 @@ function loginView() {
     h('div', { class: 'field' }, h('label', { for: 'p' }, 'Senha'), pass),
     btn,
   );
-  mount(
-    root,
-    h(
-      'div',
-      { class: 'login' },
-      h(
-        'div',
-        { class: 'card' },
-        h('img', { class: 'crest', src: '/img/brasao.png', alt: 'Brasão do Colégio Anjo da Guarda' }),
-        h('h1', {}, 'Gabarito Scanner'),
-        h('p', { class: 'lema' }, 'Acesso restrito a professores e inspetores'),
-        form,
-      ),
-    ),
+  if (!online) {
+    user.disabled = pass.disabled = btn.disabled = true;
+    err.textContent = 'Servidor indisponível. Para entrar, abra o site pelo servidor Node.js do colégio.';
+    err.hidden = false;
+  }
+  const sample = [1, 3, 0, 2, 4];
+  const sheet = h('div', { class: 'sample-paper', 'aria-hidden': 'true' },
+    h('div', { class: 'sample-title' }, 'Folha de respostas'),
+    h('div', { class: 'sample-rule' }),
+    sample.map((marked, i) => h('div', { class: 'sample-row' },
+      h('b', {}, String(i + 1).padStart(2, '0')),
+      OPTIONS.map((letter, k) => h('span', { class: k === marked ? 'filled' : '' }, letter)))),
   );
-  user.focus();
+  mount(root, h('div', { class: 'login' },
+    h('header', { class: 'login-bar' },
+      h('div', { class: 'college' }, h('img', { src: './public/img/brasao.png', alt: '' }),
+        h('div', {}, h('small', {}, 'Colégio'), h('strong', {}, 'Anjo da Guarda'))),
+      h('span', { class: 'staff-label' }, 'Portal da equipe')),
+    h('main', { class: 'login-layout' },
+      h('section', { class: 'scanner-intro' },
+        h('h1', {}, 'Scanner de ', h('em', {}, 'gabaritos')),
+        h('p', {}, 'Correção de provas por imagem e registro de notas por aluno.'),
+        h('div', { class: 'scan-demo', 'aria-hidden': 'true' }, sheet, h('div', { class: 'scan-beam' }))),
+      h('section', { class: 'signin' },
+        h('h2', {}, 'Acesso da equipe'),
+        h('p', {}, 'Entre com o usuário cadastrado pelo colégio para publicar gabaritos e corrigir provas.'),
+        form)),
+  ));
 }
 
 // ---------------------------------------------------------------- provas
@@ -629,8 +641,8 @@ async function render() {
   if (!me) {
     try {
       me = (await api.get('/api/me')).usuario;
-    } catch {
-      return loginView();
+    } catch (ex) {
+      return loginView(ex.status === 401);
     }
   }
   const [, a, b] = location.hash.split('/'); // #/provas/ID

@@ -392,8 +392,10 @@ export function createApp({ store }) {
   // ======================= ESTÁTICOS =======================
   // O front-end é uma SPA: a casca (HTML/JS/CSS) é pública, mas NÃO contém dado algum;
   // tudo que importa (gabaritos, alunos, notas) só sai da API, atrás do login.
-  app.use(express.static(path.join(__dirname, '..', 'public'), { extensions: ['html'], maxAge: 0 }));
-  app.get('*', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));
+  const assets = path.join(__dirname, '..', 'public');
+  app.use('/public', express.static(assets, { index: false }));
+  app.use(express.static(assets, { index: false })); // mantém os endereços de recursos existentes
+  app.get(['/', '/index.html'], (req, res) => res.sendFile(path.join(__dirname, '..', 'index.html')));
 
   return app;
 }

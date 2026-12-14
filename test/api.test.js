@@ -188,3 +188,15 @@ test('o HTML estático não contém dados nem segredos', async () => {
   assert.ok(!/senha|gabarito":/i.test(html.replace(/<title>.*?<\/title>/, '')));
   assert.match(res.headers.get('content-security-policy'), /default-src 'self'/);
 });
+
+test('a página inicial da raiz carrega os arquivos de interface', async () => {
+  const home = await fetch(base + '/');
+  const source = await home.text();
+  const entry = await fetch(base + '/index.html');
+  assert.equal(await entry.text(), source);
+  for (const [, url] of source.matchAll(/(?:href|src)="([^"]+)"/g)) {
+    const asset = await fetch(new URL(url, home.url));
+    assert.equal(asset.status, 200, url);
+    assert.doesNotMatch(asset.headers.get('content-type'), /text\/html/);
+  }
+});

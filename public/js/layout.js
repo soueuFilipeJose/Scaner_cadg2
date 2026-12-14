@@ -81,7 +81,7 @@ function esc(s) {
  * @param {number} [o.numQuestoes] 1..30
  * @param {string} [o.brasaoHref] caminho da imagem do brasão
  */
-export function buildSheetSVG({ titulo = 'AV', serie = '', numQuestoes = MAX_QUESTIONS, brasaoHref = '/img/brasao.png' } = {}) {
+export function buildSheetSVG({ titulo = 'AV', serie = '', numQuestoes = MAX_QUESTIONS, brasaoHref = './public/img/brasao.png' } = {}) {
   const n = Math.max(1, Math.min(MAX_QUESTIONS, Math.floor(numQuestoes) || MAX_QUESTIONS));
   const sans = "font-family=\"Arial, Helvetica, 'Liberation Sans', sans-serif\"";
   const serif = "font-family=\"'Times New Roman', Times, 'Liberation Serif', serif\"";

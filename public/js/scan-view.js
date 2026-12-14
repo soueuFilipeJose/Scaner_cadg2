@@ -24,13 +24,15 @@ export async function scanView(provaId) {
   let stream = null;
   let timer = null;
   let busy = false;
+  let closed = false;
+  let openingCamera = false;
   let stable = 0;
   let cooldownUntil = 0;
   let autoOn = true;
   let last = null; // { read, saved, aluno, canvas }
 
   // ------------------------------------------------------------ elementos
-  const video = h('video', { playsinline: true, muted: true, autoplay: true });
+  const video = h('video', { hidden: true, playsinline: true, muted: true, autoplay: true });
   video.muted = true;
   const shot = h('canvas', { hidden: true });
   const clean = document.createElement('canvas'); // cópia da foto sem desenhos, para redesenhar o resultado
@@ -93,9 +95,11 @@ export async function scanView(provaId) {
   search.addEventListener('input', paintList);
 
   function selectAluno(a) {
+    if (busy || closed) return;
     aluno = a;
     last = null;
     backToLive();
+    paintControls();
     paintList();
     paintHud();
   }
@@ -147,15 +151,21 @@ export async function scanView(provaId) {
   }
 
   async function startCamera() {
-    if (stream) return;
+    if (stream || openingCamera || closed || !aluno) return;
     if (!navigator.mediaDevices?.getUserMedia) {
       toast('Este navegador não permite usar a câmera aqui. Use "Enviar foto".', 'bad');
       return;
     }
+    openingCamera = true;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+      if (closed) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       video.srcObject = stream;
       await video.play().catch(() => {});
+      if (closed || !stream) return;
       shot.hidden = true;
       video.hidden = false;
       stable = 0;
@@ -167,6 +177,8 @@ export async function scanView(provaId) {
       stream = null;
       const denied = ex?.name === 'NotAllowedError';
       toast(denied ? 'Permissão da câmera negada. Libere nas configurações do navegador ou use "Enviar foto".' : 'Não consegui abrir a câmera. Use "Enviar foto".', 'bad');
+    } finally {
+      openingCamera = false;
     }
   }
 
@@ -220,25 +232,31 @@ export async function scanView(provaId) {
   }
 
   async function scanFile(file) {
+    if (busy || closed) return;
     if (!prova) return toast('Escolha uma prova publicada.', 'bad');
     if (!aluno) return toast('Selecione o aluno antes de enviar a foto.', 'bad');
     if (file.size > 25 * 1024 * 1024) return toast('Foto muito grande (máx. 25 MB).', 'bad');
+    busy = true;
     let bmp;
     try {
       bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      if (closed) return;
+      const scale = Math.min(1, CAPTURE_MAX / Math.max(bmp.width, bmp.height));
+      shot.width = Math.round(bmp.width * scale);
+      shot.height = Math.round(bmp.height * scale);
+      shot.getContext('2d', { willReadFrequently: true }).drawImage(bmp, 0, 0, shot.width, shot.height);
+      await process(false);
     } catch {
-      return toast('Não consegui abrir essa imagem.', 'bad');
+      toast('Não consegui abrir essa imagem.', 'bad');
+    } finally {
+      bmp?.close();
+      busy = false;
     }
-    const scale = Math.min(1, CAPTURE_MAX / Math.max(bmp.width, bmp.height));
-    shot.width = Math.round(bmp.width * scale);
-    shot.height = Math.round(bmp.height * scale);
-    shot.getContext('2d', { willReadFrequently: true }).drawImage(bmp, 0, 0, shot.width, shot.height);
-    bmp.close?.();
-    await process(false);
   }
 
   // ------------------------------------------------------------ leitura + gravação
   async function process(auto) {
+    const who = aluno;
     busy = true;
     try {
       const ctx = shot.getContext('2d', { willReadFrequently: true });
@@ -262,8 +280,8 @@ export async function scanView(provaId) {
         return;
       }
       mount(msgBox);
-      const saved = await api.post(`/api/provas/${prova.id}/resultados`, { alunoId: aluno.id, respostas: read.answers, origem: 'scanner' });
-      afterSave(read, saved, aluno);
+      const saved = await api.post(`/api/provas/${prova.id}/resultados`, { alunoId: who.id, respostas: read.answers, origem: 'scanner' });
+      if (!closed) afterSave(read, saved, who);
     } catch (ex) {
       toast(ex.message, 'bad');
       cooldownUntil = Date.now() + 2500;
@@ -373,8 +391,11 @@ export async function scanView(provaId) {
           class: 'btn gold',
           style: 'margin-top:12px',
           onclick: async () => {
+            if (busy || closed) return;
+            busy = true;
             try {
               const s = await api.post(`/api/provas/${prova.id}/resultados`, { alunoId: who.id, respostas: resp, origem: 'manual' });
+              if (closed) return;
               const i = resultados.findIndex((r) => r.alunoId === who.id);
               if (i >= 0) resultados[i] = s;
               last = { ...last, saved: s, read: { ...last.read, flags: s.respostas.map((a) => (a ? 'ok' : 'branco')), warnings: [] } };
@@ -385,6 +406,8 @@ export async function scanView(provaId) {
               toast('Correção salva.', 'ok');
             } catch (ex) {
               toast(ex.message, 'bad');
+            } finally {
+              busy = false;
             }
           },
         },
@@ -396,11 +419,12 @@ export async function scanView(provaId) {
   // ------------------------------------------------------------ controles
   const controls = h('div', { class: 'row', style: 'margin-top:12px' });
   function paintControls() {
+    fileInput.disabled = !prova || !aluno;
     mount(
       controls,
-      stream ? h('button', { class: 'btn', onclick: () => capture(false), disabled: !aluno }, 'Capturar agora') : h('button', { class: 'btn', onclick: startCamera, disabled: !prova }, 'Abrir câmera'),
+      stream ? h('button', { class: 'btn', onclick: () => capture(false), disabled: !aluno }, 'Capturar agora') : h('button', { class: 'btn', onclick: startCamera, disabled: !prova || !aluno }, 'Abrir câmera'),
       stream && h('button', { class: 'btn secondary', onclick: stopCamera }, 'Desligar câmera'),
-      h('label', { class: 'btn secondary', for: 'foto', style: 'margin:0;cursor:pointer' + (!prova ? ';opacity:.5;pointer-events:none' : '') }, 'Enviar foto'),
+      h('label', { class: 'btn secondary', for: 'foto', style: 'margin:0;cursor:pointer' + (fileInput.disabled ? ';opacity:.5;pointer-events:none' : '') }, 'Enviar foto'),
       stream &&
         h(
           'label',
@@ -454,6 +478,7 @@ export async function scanView(provaId) {
   return {
     nodes,
     cleanup: () => {
+      closed = true;
       clearInterval(timer);
       stream?.getTracks().forEach((t) => t.stop());
     },

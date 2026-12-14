@@ -7,7 +7,7 @@ Professores e inspetores publicam o gabarito correto, escolhem o aluno, fotograf
 
 ## Como rodar
 
-Requer Node.js 20+.
+Requer Node.js 20+ e um servidor com disco persistente para guardar alunos e notas. O GitHub Pages pode exibir a tela inicial, mas a autenticação e a correção exigem o servidor Node.js.
 
 ```bash
 npm install
@@ -72,8 +72,9 @@ server/
   auth.js      senhas (scrypt), sessões, bloqueio de tentativas
   grading.js   regras de nota
   store.js     armazenamento em arquivo JSON (trocável por banco)
+index.html                     entrada do site, servida na raiz
 public/
-  index.html, css/app.css      identidade visual (variáveis em :root)
+  css/app.css      identidade visual (variáveis em :root)
   js/app.js                    telas: login, provas, alunos, resultados, usuários, folha
   js/scan-view.js              tela de escaneamento (câmera, resultado, correção manual)
   js/scanner-core.js           leitor de folha (sem dependências)
@@ -87,7 +88,7 @@ test/                          testes da API e do leitor
 npm test
 ```
 
-18 testes: API (login, permissões, publicação, nota, recálculo, CSV, CSRF, bloqueio) e leitor (folha reta, girada, com perspectiva, de cabeça para baixo, sombra e ruído, marca fraca, branco, dupla).
+19 testes: API (login, permissões, publicação, nota, recálculo, CSV, CSRF, bloqueio) e leitor (folha reta, girada, com perspectiva, de cabeça para baixo, sombra e ruído, marca fraca, branco, dupla).
 
 ## Segurança e privacidade
 
